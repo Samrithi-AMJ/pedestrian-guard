@@ -1,21 +1,33 @@
 # Dashcam Near-Miss Detector
 
-Finds the moments in a dash-cam video where another vehicle came dangerously close.
+Reviews dash-cam footage for vehicle near-misses, pedestrian conflicts, and simple visibility concerns.
 
-It detects vehicles with YOLOv8, follows them with a SORT-style tracker, estimates distance and closing speed from a single camera, predicts their path 3 seconds ahead, and gives every moment a collision-risk score from 0 to 100. A web app lets you review each event on the video, a risk timeline and a live top-down radar.
+The analysis detects and tracks road users, estimates distance and closing speed from a single camera, predicts vehicle paths, and assigns collision-risk scores. The web dashboard lets you review events against the video, risk timeline, and top-down radar, and shows pedestrian and visibility warnings.
 
 ![Web app: video, live radar, threat timeline and event table](docs/web-app.png)
 
 ## Features
 
-- **Detection and tracking:** YOLOv8n (pretrained COCO weights) for cars, trucks, buses, motorcycles and bicycles. A Kalman filter with IoU and Hungarian matching keeps each vehicle's identity.
+- **Detection and tracking:** YOLOv8n (pretrained COCO weights) for people, cars, trucks, buses, motorcycles and bicycles. A Kalman filter with IoU and Hungarian matching keeps each track's identity.
 - **Distance and speed from one camera:** pinhole model with assumed vehicle heights, smoothed by a second Kalman filter on road-plane position.
 - **Time to collision:** world-based and looming-based estimates, blended.
 - **Risk score and events:** a 0 to 100 score, mapped to Safe, Caution, Warning and Danger. Events are labelled cut-in, frontal, rear-end, or side left/right.
+- **Pedestrian Guard:** flags sustained pedestrian conflicts in the forward-camera path, with the event time, estimated distance and time to reach. Warnings link to the video and show a playback banner and optional voice alert.
 - **Automatic set-up:** the horizon is estimated from road lane lines and the frame step from the frame rate. No camera settings to enter.
-- **Visibility check:** a simple per-analyzed-frame brightness and blur estimate, with affected times linked to the footage.
-- **Web app:** upload a video, watch it with a live readout, click the timeline or an event to jump to that moment. Includes visibility results, a per-vehicle threat timeline and a CSV download.
+- **Visibility Check:** a simple estimate of frame brightness and sharpness, reporting the share of analyzed frames flagged as low-light or blurry and their timestamps.
+- **Web dashboard:** upload a video, review summary tiles and an estimated trip safety score, filter pedestrian and vehicle events, and click events or visibility times to seek the video. Includes a per-vehicle threat timeline, radar, a CSV download and a printable report.
 - **Synthetic demo:** a rendered traffic scene with known answers, so the logic can be tested without any footage or model.
+
+## Visibility Check
+
+Visibility is measured on each frame the pipeline analyzes (the selected video-frame stride), separately from object detection and collision-risk calculations:
+
+- **Brightness:** mean grayscale pixel value. A frame is flagged low-light below `LOW_LIGHT_BRIGHTNESS_THRESHOLD` (`75.0`).
+- **Blur:** variance of the grayscale image's Laplacian. A frame is flagged blurry below `BLUR_LAPLACIAN_VARIANCE_THRESHOLD` (`100.0`).
+- **Overall label:** `Poor` if at least `POOR_VISIBILITY_PERCENT_THRESHOLD` (`10.0%`) of analyzed frames are flagged for either measure; otherwise `Good`. Results are `Unavailable` when no frames were analyzed.
+- **Percentages and times:** percentages are calculated independently for low-light and blurry frames. The dashboard groups nearby flagged timestamps into clickable ranges that seek to the start of the range.
+
+These are configurable code constants in `visibility.py`, not camera-calibrated or weather/road-visibility measurements. Low brightness can also lower the Laplacian variance, so a dark frame may count as blurry too. Treat the labels as review hints, not a definitive visibility or safety assessment.
 
 ## Screenshots
 
@@ -33,10 +45,10 @@ cd dashcam-near-miss-detector
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 
-.venv\Scripts\python.exe server.py        # web app at http://localhost:5000
+.venv\Scripts\python.exe server.py        # web dashboard at http://localhost:5000
 ```
 
-Open http://localhost:5000, drop in a dash-cam video, or press "Run the built-in sample scene".
+Open http://localhost:5000, drop in a dash-cam video, or press "Run the sample scene". On the results page, select a pedestrian warning, event, or visibility time to jump to that moment in the video.
 
 The first real video downloads `yolov8n.pt` (about 6 MB). `ultralytics` pulls in PyTorch, which is a large download. Analysis runs on the CPU by default, so a long video takes a while.
 
@@ -52,7 +64,8 @@ Each run writes `annotated.mp4`, `events.csv`, `tracks.csv`, `summary.json` and 
 ## How it works
 
 ```
-video -> automatic set-up -> YOLOv8 -> tracker -> distance and speed filter -> TTC and path -> risk score -> events
+video -> automatic set-up -> frame visibility check
+                         -> YOLOv8 -> tracker -> distance and speed -> TTC and path -> risk score -> events
 ```
 
 | Stage | File | Method |
@@ -66,7 +79,9 @@ video -> automatic set-up -> YOLOv8 -> tracker -> distance and speed filter -> T
 | Prediction | `risk.py` | Constant velocity over 3 s |
 | Risk | `risk.py` | `100 * (0.5 ttc + 0.2 dist + 0.3 path) * (0.5 + 0.5 path)`, smoothed |
 | Events | `risk.py` | Risk at or above 50 for 6 updates in a row. Peak at or above 75 is "collision imminent" |
-| Interface | `server.py`, `web/index.html` | Flask backend, single-page front end drawn on canvas |
+| Pedestrian Guard | `pedestrian.py` | Sustained forward-path pedestrian conflicts, reported separately from vehicle events |
+| Visibility | `visibility.py` | Mean grayscale brightness and variance of Laplacian for each analyzed frame |
+| Interface | `server.py`, `web/index.html` | Flask API and single-page dashboard; timeline and radar are drawn on canvas |
 
 Thresholds and weights are in `config.py`.
 
@@ -75,6 +90,7 @@ Thresholds and weights are in `config.py`.
 These come from runs on a synthetic scene and on a compilation of dash-cam near-miss clips. There is **no labelled ground truth yet**, so accuracy figures (hit rate, false alarms) have not been measured.
 
 - **Synthetic scene (known answers):** both real threats are flagged (peak risk 85 and 99), and the two safe vehicles stay near zero.
+- **Visibility Check (20-second synthetic clip):** all 400 normal analyzed frames were Good (0% low-light, 0% blurry). A darkened copy was Poor (100% low-light, 100% blurry); a blurred copy was Poor (0% low-light, 100% blurry). The overlap on dark frames illustrates the simple estimate's limitation.
 - **Real clips:** the system produces many events. Spot checks on one clip confirmed two clear near-misses (a car pulling out about 6 m ahead, and a car turning across at about 3 m). Close pass-bys can also be flagged, and a few events were unclear.
 - **Automatic horizon:** matched a hand-measured value on one clip (0.57).
 
@@ -84,6 +100,7 @@ These come from runs on a synthetic scene and on a compilation of dash-cam near-
 - No compensation for the ego vehicle's own motion. Swerving or braking shifts the whole image and distorts speed estimates.
 - The tracker often loses and re-creates vehicles, so one car can appear under several IDs.
 - Vehicles cut off by the frame edge give wrong distances, and a close pass beside the car can score as dangerous.
+- Visibility thresholds are simple image-wide heuristics. Darkness can also trigger the blur measure, and a Good result does not guarantee that road users are visible.
 - Only cameras mounted on the vehicle (forward or rear) are suitable. Fixed CCTV and helmet cameras are not.
 - Not tested on night footage or on a GPU.
 
@@ -99,6 +116,7 @@ detector.py      YOLO detector (and a simulated detector for the demo)
 tracker.py       multi-object tracker
 kalman.py        constant-velocity Kalman filter
 risk.py          distance, TTC, path prediction, risk score, events
+pedestrian.py     pedestrian conflict guard
 visibility.py    frame brightness and blur estimate
 viz.py           drawing on the annotated video
 demo_video.py    synthetic traffic scene with ground truth
