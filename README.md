@@ -4,7 +4,7 @@ I built this project myself as a dash-cam safety review tool. The application, a
 
 I use it to detect and track road users, estimate distance and closing speed from a single camera, predict vehicle paths, and review collision-risk scores. My web dashboard shows events alongside the video, risk timeline, and top-down radar, including pedestrian and visibility warnings.
 
-![Web app: video, live radar, threat timeline and event table](docs/web-app.png)
+![Current Pedestrian Guard dashboard with the sample analysis](docs/web-app.png)
 
 ## Features
 
@@ -31,9 +31,7 @@ I keep these thresholds as code constants in `visibility.py`; they are not camer
 
 ## Screenshots
 
-| Landing page | Risk over time (demo scene) |
-|---|---|
-| ![Landing page](docs/landing.png) | ![Risk timeline](docs/risk_timeline.png) |
+![Collision-risk timeline from the synthetic demo](docs/risk_timeline.png)
 
 ## Quick start (Windows)
 
