@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pedestrian Guard — Road safety dashboard</title>
+<style>
+:root{
+  --bg:#f3f6fa;--panel:#fff;--rule:#dce4ee;--text:#19283b;--mute:#596b80;--faint:#7c8ba0;
+  --signal:#2563eb;--risk-green:#16804a;--risk-amber:#a66300;--risk-red:#c62828;
+  --canvas-grid:#cbd5e1;--canvas-lane:#edf2f7;--canvas-corridor:#aebdce;
+  --canvas-wash:rgba(25,40,59,.06);--canvas-trail:rgba(25,40,59,.18);
+  --mono:"Cascadia Mono",Consolas,"SFMono-Regular","Courier New",monospace;
+  --sans:"Segoe UI",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{background:var(--bg);scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1440px;margin:0 auto;padding:0 32px 56px}
+.hide{display:none!important}
+.mono{font-family:var(--mono)}
+.label,.eyebrow{font:600 11px/1.2 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.mast{height:76px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--rule)}
+.brand{display:flex;align-items:center;gap:12px;font-size:18px;font-weight:700;letter-spacing:-.02em}
+.brand-mark{width:34px;height:34px;border-radius:10px;background:var(--signal);display:grid;place-items:center;color:#fff}
+.mast .label{font-size:10px}
+.panel{background:var(--panel);border:1px solid var(--rule);border-radius:14px;box-shadow:0 5px 20px rgba(31,52,79,.045);overflow:hidden}
+.ph,.card-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:15px 18px;border-bottom:1px solid var(--rule)}
+.pb{padding:18px}
+button,.btn{font:600 12px/1.2 var(--sans);cursor:pointer;background:var(--panel);color:var(--text);border:1px solid var(--rule);
+  padding:11px 15px;border-radius:9px;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:.15s}
+button:hover,.btn:hover{border-color:var(--signal);color:var(--signal);background:#f5f8ff}
+button:focus-visible,.btn:focus-visible,a:focus-visible{outline:3px solid #2563eb66;outline-offset:2px}
+button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--signal);border-color:var(--signal);color:#fff}
+button.primary:hover{background:#1d4ed8;color:#fff}
+.mast .label span{color:var(--text)}
+.land{display:grid;grid-template-columns:minmax(0,.82fr) minmax(420px,1.18fr);gap:44px;padding:54px 0 28px;align-items:center}
+.land h1{font-size:clamp(2.3rem,4.8vw,4.1rem);line-height:1.04;letter-spacing:-.055em;margin:12px 0 16px;max-width:13ch}
+.land h1 em{font-style:normal;color:var(--signal)}
+.land p.lead{font-size:1.04rem;color:var(--mute);max-width:38em;margin:0 0 22px}
+.facts{display:flex;gap:22px;flex-wrap:wrap;border-top:1px solid var(--rule);margin-top:28px;padding-top:16px}
+.facts div{min-width:110px}.facts .label{display:block;margin-bottom:5px}.facts span.t{font-size:.84rem;color:var(--mute)}
+#drop{min-height:290px;border:2px dashed #b7c8e0;padding:32px;text-align:center;transition:.15s;background:linear-gradient(145deg,#fff,#f8faff);
+  border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#drop.over{border-color:var(--signal);background:#eff5ff}
+.upload-icon{width:52px;height:52px;border-radius:15px;background:#eaf1ff;color:var(--signal);display:grid;place-items:center;margin-bottom:14px}
+#drop h2{font-size:1.25rem;margin:0 0 5px}
+#drop p{margin:0 0 20px;color:var(--mute);font-size:.9rem}
+.upload-note{margin:13px 0 0;color:var(--mute);font-size:.86rem}
+a.lnk{color:var(--signal);cursor:pointer}
+.err{margin-top:14px;padding:12px 14px;border:1px solid #e2a2a2;background:#fff5f5;color:var(--risk-red);font-size:.9rem;border-radius:9px}
+#prog{max-width:820px;margin:44px auto;padding:30px}
+#prog .big{font-size:3.3rem;font-weight:700;line-height:1;margin:14px 0 18px}
+.progress-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.rail{height:10px;background:#e9eef5;position:relative;margin-bottom:12px;border-radius:99px;overflow:hidden}
+.rail i{position:absolute;left:0;top:0;height:100%;background:var(--signal);width:0;transition:width .4s;border-radius:99px}
+#res{padding-top:26px}
+.section-head{display:flex;justify-content:space-between;align-items:end;gap:18px;margin-bottom:20px}
+.section-head h1{font-size:clamp(1.7rem,3vw,2.4rem);line-height:1.15;letter-spacing:-.04em;margin:5px 0 0}
+.actions,.video-actions{display:flex;gap:8px;flex-wrap:wrap}
+.summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:18px}
+.metric{padding:17px 19px}
+.metric .value{font-size:1.8rem;line-height:1.2;font-weight:700;letter-spacing:-.04em;margin-top:9px;font-variant-numeric:tabular-nums}
+.metric .hint{font-size:.79rem;color:var(--mute);margin-top:3px}
+.visibility-card{margin-bottom:18px}
+.vis-status{font:700 12px var(--mono);padding:6px 10px;border-radius:99px;background:#edf2f7;color:var(--mute);white-space:nowrap}
+.vis-status.good{background:#e8f5ed;color:var(--risk-green)}
+.vis-status.poor{background:#fff2df;color:var(--risk-amber)}
+.visibility-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 18px 4px}
+.visibility-metric{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 15px;border:1px solid var(--rule);border-radius:10px}
+.visibility-metric .label{letter-spacing:.04em}
+.visibility-metric strong{font:700 18px var(--mono);font-variant-numeric:tabular-nums}
+.visibility-periods{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:12px 18px 6px}
+.visibility-periods h3{margin:0 0 8px;font:600 11px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.visibility-times{display:flex;flex-wrap:wrap;gap:6px;max-height:116px;overflow:auto;padding:1px}
+.visibility-time{padding:6px 9px;border-radius:7px;font:11px var(--mono);background:#f7f9fc}
+.visibility-none{font-size:12px;color:var(--mute)}
+.visibility-note{padding:8px 18px 16px;margin:0;font:11px/1.5 var(--mono);color:var(--faint)}
+.visibility-unavailable{padding:0 18px 14px;margin:0;color:var(--mute);font-size:.86rem}
+.ped-card{margin-bottom:18px}
+.ped-count{font:600 12px var(--mono);color:var(--risk-red)}
+.ped-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:9px}
+.ped-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;
+  border-color:#efc9c9;background:#fff8f8;text-align:left;text-transform:none;letter-spacing:0;font:13px/1.35 var(--sans)}
+.ped-item:hover{background:#fff0f0;color:var(--text);border-color:var(--risk-red)}
+.ped-item .ped-time{font:700 13px var(--mono);color:var(--risk-red);white-space:nowrap}
+.ped-item .ped-meta{display:flex;gap:14px;flex-wrap:wrap;justify-content:flex-end;color:var(--mute);font:11px/1.4 var(--mono)}
+.ped-item .ped-meta b{color:var(--text);font-weight:700}
+.ped-empty{margin:0;color:var(--mute);font-size:.92rem}
+.grid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,.9fr);gap:18px;align-items:start}
+.sidebar{display:flex;flex-direction:column;gap:16px}
+.video-wrap{position:relative;background:#101722}
+video{display:block;width:100%;background:#101722;max-height:60vh}
+.ped-banner{position:absolute;top:16px;left:50%;transform:translateX(-50%);z-index:2;max-width:calc(100% - 24px);
+  padding:11px 17px;background:var(--risk-red);color:#fff;text-align:center;font:700 clamp(12px,2vw,16px)/1.2 var(--sans);
+  letter-spacing:.06em;border-radius:8px;box-shadow:0 3px 16px #0005}
+.readout{display:flex;gap:0;border-top:1px solid var(--rule);font:12px/1.3 var(--mono);flex-wrap:wrap}
+.readout>div{padding:11px 14px;border-right:1px solid var(--rule);min-width:92px}
+.readout>div:last-child{border-right:0;flex:1}
+.readout .label{display:block;margin-bottom:5px;font-size:10px}
+.readout b{font-weight:600;font-size:14px}
+.score{padding:20px}
+.score .score-title{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.score .num{font-size:5.2rem;font-weight:700;line-height:.95;letter-spacing:-.06em;margin:14px 0 7px}
+.score .num small{font-size:1rem;color:var(--mute);letter-spacing:0;margin-left:4px}
+.score .verdict{font-size:1rem;margin:0 0 17px;color:var(--mute)}
+.tally{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--rule)}
+.tally div{padding:13px 0 0}.tally b{font-size:1.65rem;line-height:1.1;display:block;margin-top:5px}
+.fine{font:11px/1.5 var(--mono);color:var(--faint);margin-top:12px}
+#radar{display:block;width:100%;height:360px}
+.tl{margin-top:18px}
+#tl{display:block;width:100%;cursor:crosshair;touch-action:none}
+.log{margin-top:18px}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.filters button{font:600 11px var(--sans);color:var(--mute);padding:7px 10px;border-color:transparent;background:transparent}
+.filters button:hover{color:var(--signal);background:#f5f8ff}
+.filters button.on{color:var(--signal);background:#edf3ff;border-color:#d8e5ff}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:720px}
+th{font:600 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);text-align:left;padding:11px 14px;border-bottom:1px solid var(--rule);white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid var(--rule);font-size:.9rem}
+td.n{font-family:var(--mono);font-variant-numeric:tabular-nums}
+tr.ev{cursor:pointer}tr.ev:hover td{background:#f5f8fc}tr.ev.active td{background:#fff7e8}
+tr.ev.pedestrian td{background:#fff4f4}
+tr.ev.pedestrian:hover td,tr.ev.pedestrian.active td{background:#ffe9e9}
+tr.ev.pedestrian td:first-child{box-shadow:inset 3px 0 var(--risk-red)}
+.sev{font:600 10px var(--mono);letter-spacing:.05em;text-transform:uppercase;white-space:nowrap}
+.sev:before{content:"";display:inline-block;width:7px;height:7px;margin-right:7px;border-radius:50%;background:currentColor}
+.foot{display:flex;gap:12px;margin-top:16px;justify-content:space-between;flex-wrap:wrap;align-items:center}
+#tip{position:fixed;pointer-events:none;background:var(--text);color:var(--panel);padding:6px 9px;font:11px var(--mono);z-index:9;display:none;white-space:nowrap;border-radius:5px}
+@media(max-width:1050px){.grid{grid-template-columns:1fr}.sidebar{display:grid;grid-template-columns:1fr 1fr}.land{gap:26px}}
+@media(max-width:760px){.wrap{padding:0 16px 36px}.mast{height:64px}.land{grid-template-columns:1fr;padding:32px 0 20px;gap:24px}
+  .land h1{max-width:15ch}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.metric{padding:14px}
+  .metric .value{font-size:1.55rem}.section-head{align-items:flex-start;flex-direction:column}.section-head .actions{width:100%}
+  .section-head .actions>*{flex:1}.video-actions{width:100%}.video-actions button{flex:1}
+  .card-head{align-items:flex-start;flex-direction:column}.sidebar{grid-template-columns:1fr}.ped-item{align-items:flex-start;flex-direction:column}
+  .ped-item .ped-meta{justify-content:flex-start}.score .num{font-size:4.5rem}.visibility-periods{grid-template-columns:1fr}}
+@media(max-width:420px){.wrap{padding-left:12px;padding-right:12px}.summary-grid{grid-template-columns:1fr 1fr}
+  .metric .label{font-size:9px}.metric .value{font-size:1.35rem}.filters{gap:2px}.ph{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="mast">
+  <div class="brand"><span class="brand-mark" aria-hidden="true">PG</span><span>Pedestrian Guard</span></div>
+  <div class="label" id="mastr">Road safety · Drive review</div>
+</div>
+
+<section id="upload">
+  <div class="land">
+    <div>
+      <div class="eyebrow">Road safety review</div>
+      <h1>See the moments that matter on the <em>road.</em></h1>
+      <p class="lead">Review pedestrian warnings, vehicle conflicts and changing risk from your dash-cam footage.</p>
+      <p style="color:var(--mute);font-size:.9rem;margin:0">Camera setup is estimated from the footage. Results are an aid to review, not a substitute for attention or judgement.</p>
+      <div class="facts">
+        <div><span class="label">Review</span><span class="t">Warnings and events</span></div>
+        <div><span class="label">Explore</span><span class="t">Timeline and radar</span></div>
+        <div><span class="label">Export</span><span class="t">A printable report</span></div>
+      </div>
+    </div>
+    <div>
+      <div id="drop">
+        <div class="upload-icon" aria-hidden="true">
+          <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4m0 0L7 9m5-5 5 5"/><path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5"/></svg>
+        </div>
+        <div class="eyebrow" style="margin-bottom:8px">Start a drive review</div>
+        <h2>Upload dash-cam video</h2>
+        <p>Drop a video here or choose a file. MP4, MOV, AVI or MKV.</p>
+        <input id="file" type="file" accept="video/*" hidden>
+        <button class="primary" id="pick" type="button">Choose video</button>
+      </div>
+      <p class="upload-note">Want to explore first? <a class="lnk" id="demo">Run the sample scene</a>.</p>
+      <div id="err" class="err hide" role="alert"></div>
+    </div>
+  </div>
+</section>
+
+<section id="prog" class="panel hide" aria-live="polite">
+  <div class="progress-head"><div class="label" id="stage">Starting analysis</div><div class="label">Elapsed <span id="elapsed">0:00</span></div></div>
+  <div class="big"><span id="pct">0</span><span style="font-size:1.5rem;color:var(--mute)">%</span></div>
+  <div class="rail" role="progressbar" aria-label="Analysis progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="barfill"></i></div>
+  <div class="label" style="text-transform:none;letter-spacing:0">Analysis can take several minutes for longer videos.</div>
+</section>
+
+<section id="res" class="hide">
+  <div class="section-head">
+    <div><div class="eyebrow">Drive analysis</div><h1>Trip overview</h1></div>
+    <div class="actions">
+      <button id="report" type="button">Download report</button>
+      <a class="btn" id="csv">Download events CSV</a>
+      <button id="again" type="button">New review</button>
+    </div>
+  </div>
+
+  <div class="summary-grid">
+    <div class="panel metric"><div class="label">Total events</div><div class="value" id="metric-events">0</div><div class="hint">Recorded in this trip</div></div>
+    <div class="panel metric"><div class="label">Pedestrian warnings</div><div class="value" id="metric-pedestrians">0</div><div class="hint">Pedestrian conflicts</div></div>
+    <div class="panel metric"><div class="label">Highest risk</div><div class="value" id="metric-risk">—</div><div class="hint">Peak event risk / 100</div></div>
+    <div class="panel metric"><div class="label">Shortest time to collision</div><div class="value" id="metric-ttc">—</div><div class="hint">Minimum reported event time</div></div>
+  </div>
+
+  <div class="panel visibility-card">
+    <div class="ph">
+      <div><span class="label">Visibility · simple estimate</span><div class="fine" style="margin-top:5px">Frame brightness and sharpness indicators</div></div>
+      <span class="vis-status" id="visibility-status">Unavailable</span>
+    </div>
+    <div class="visibility-metrics">
+      <div class="visibility-metric"><span class="label">Low-light frames</span><strong id="low-light-percent">—</strong></div>
+      <div class="visibility-metric"><span class="label">Blurry frames</span><strong id="blurry-percent">—</strong></div>
+    </div>
+    <div class="visibility-periods" id="visibility-periods">
+      <div><h3>Low-light times</h3><div class="visibility-times" id="low-light-times"></div></div>
+      <div><h3>Blurry times</h3><div class="visibility-times" id="blurry-times"></div></div>
+    </div>
+    <p class="visibility-unavailable hide" id="visibility-unavailable">Visibility data is unavailable for this result.</p>
+    <p class="visibility-note">Simple estimate only; lighting and blur indicators are not a calibrated visibility assessment.</p>
+  </div>
+
+  <div class="panel ped-card">
+    <div class="ph"><span class="label">Pedestrian Guard</span><span class="ped-count" id="ped-count">0 warnings</span></div>
+    <div class="pb" id="ped-list"></div>
+  </div>
+
+  <div class="grid">
+    <div class="panel video-card">
+      <div class="card-head"><div><div class="label">Drive footage</div><div class="fine" style="margin-top:5px">Select an event or move along the timeline</div></div>
+        <div class="video-actions"><button id="next-warning" class="primary" type="button">Play next warning</button><button id="voice-toggle" type="button" aria-pressed="false">Mute voice</button></div>
+      </div>
+      <div class="video-wrap">
+        <video id="v" controls playsinline preload="auto"></video>
+        <div id="ped-banner" class="ped-banner" role="status" aria-live="polite" hidden>PEDESTRIAN CROSSING - SLOW DOWN</div>
+      </div>
+      <div class="readout">
+        <div><span class="label">Time</span><b id="rt">0:00.0</b></div>
+        <div><span class="label">Risk</span><b id="rr">0</b></div>
+        <div><span class="label">State</span><b id="rs">SAFE</b></div>
+        <div><span class="label">Gap</span><b id="rg">—</b></div>
+        <div><span class="label">Impact in</span><b id="ri">—</b></div>
+        <div id="rtxt" style="color:var(--mute)"></div>
+      </div>
+    </div>
+    <div class="sidebar">
+      <div class="panel score">
+        <div class="score-title"><div class="label">Trip safety score</div><span class="label">Simple estimate</span></div>
+        <div class="num"><span id="sc">0</span><small>/ 100</small></div>
+        <div class="verdict" id="verdict"></div>
+        <div class="tally"><div><span class="label">Dangerous events</span><b id="nd">0</b></div><div><span class="label">Other events</span><b id="nc">0</b></div></div>
+        <div class="fine">Estimate: 100 − 12 per dangerous event − 5 per other event, floored at 0.</div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span class="label">Radar · top-down</span><span class="label" id="radarcap"></span></div>
+        <canvas id="radar"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel tl">
+    <div class="ph"><span class="label">Threat timeline · one row per vehicle</span><span class="label">click or drag to move the video</span></div>
+    <canvas id="tl"></canvas>
+  </div>
+
+  <div class="panel log">
+    <div class="ph"><span class="label">Events to review</span>
+      <div class="filters" role="group" aria-label="Filter events">
+        <button class="on" type="button" data-f="all" aria-pressed="true">All</button>
+        <button type="button" data-f="pedestrian" aria-pressed="false">Pedestrian</button>
+        <button type="button" data-f="vehicle" aria-pressed="false">Vehicle</button>
+      </div>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>At</th><th>Object</th><th>What happened</th><th>Type</th><th>Distance</th><th>Time to collision</th></tr></thead><tbody id="list"></tbody></table></div>
+  </div>
+  <div class="foot">
+    <span class="fine" style="margin:0">Space play/pause · ←/→ ±5 s · N / P next / previous event</span>
+  </div>
+</section>
+</div>
+<div id="tip"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const WHAT={"PEDESTRIAN":"Pedestrian crossing your path","CUT-IN":"Cut in front of you","FRONTAL":"Very close ahead","REAR-END":"Closing in from behind",
+ "SIDE-LEFT":"Too close on the left","SIDE-RIGHT":"Too close on the right","NONE":"Nearby"};
+const SIZE={car:[1.8,4.4],truck:[2.5,8],bus:[2.5,10],motorcycle:[.8,2.1],bicycle:[.6,1.8]};
+const rcol=r=>r>=75?"#c62828":r>=50?"#a66300":r>=25?"#a66300":"#16804a";
+const lvlName=r=>r>=75?"DANGER":r>=50?"WARNING":r>=25?"CAUTION":"SAFE";
+const fmt=t=>{const m=Math.floor(t/60),s=t-m*60;return m+":"+(s<10?"0":"")+s.toFixed(1)};
+let R=null,EV=[],F=[],LANES=[],filter="all",jid=null,t0=0,timer=null,voiceMuted=false,spokenWarnings=new Set(),lastVoiceTime=0;
+const speechSupported="speechSynthesis" in window&&"SpeechSynthesisUtterance" in window;
+
+function show(id){["upload","prog","res"].forEach(s=>$(s).classList.toggle("hide",s!==id));
+  $("mastr").textContent=id==="res"?"Drive review · "+fmt(R.duration):"Road safety · Drive review"}
+function fail(m){clearInterval(timer);show("upload");const e=$("err");e.textContent="The analysis could not be completed: "+m;e.classList.remove("hide")}
+
+/* ---------- upload ---------- */
+const drop=$("drop"),file=$("file");
+$("pick").onclick=()=>file.click();
+["dragover","dragenter"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add("over")}));
+["dragleave","drop"].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove("over")}));
+drop.addEventListener("drop",e=>{if(e.dataTransfer.files[0])start(e.dataTransfer.files[0])});
+file.onchange=()=>{if(file.files[0])start(file.files[0])};
+$("demo").onclick=()=>start(null);
+$("again").onclick=()=>{$("v").pause();R=null;spokenWarnings.clear();history.replaceState(null,"","/");show("upload");file.value="";$("err").classList.add("hide")};
+
+async function start(f){
+  $("err").classList.add("hide");show("prog");setProg(0,"Uploading");
+  spokenWarnings.clear();lastVoiceTime=0;
+  t0=Date.now();clearInterval(timer);timer=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);
+    $("elapsed").textContent=Math.floor(s/60)+":"+String(s%60).padStart(2,"0")},500);
+  try{
+    let r;
+    if(f){const fd=new FormData();fd.append("video",f);r=await fetch("/api/start",{method:"POST",body:fd})}
+    else r=await fetch("/api/start?demo=1",{method:"POST"});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||"upload failed");
+    jid=j.id;history.replaceState(null,"","#"+jid);poll();
+  }catch(e){fail(e.message)}
+}
+function setProg(p,s){
+  const percent=Math.round(p*100);$("barfill").style.width=percent+"%";$("pct").textContent=percent;$("stage").textContent=s;
+  document.querySelector(".rail").setAttribute("aria-valuenow",percent);
+}
+async function poll(){
+  try{
+    const statusResponse=await fetch("/api/status/"+jid);
+    if(!statusResponse.ok)throw new Error("Status request failed ("+statusResponse.status+")");
+    const s=await statusResponse.json();
+    if(s.state==="error")return fail(s.error);
+    if(s.state==="done"){
+      clearInterval(timer);const resultResponse=await fetch("/api/result/"+jid);
+      if(!resultResponse.ok)throw new Error("Could not load results ("+resultResponse.status+")");
+      R=await resultResponse.json();return render()
+    }
+    setProg(s.progress||0,s.stage||"Working");setTimeout(poll,700);
+  }catch(e){fail(e.message)}
+}
+
+/* ---------- results ---------- */
+function prepare(){
+  EV=R.events.map(e=>({...e,d:e.event==="COLLISION-IMMINENT"})).sort((a,b)=>a.time_s-b.time_s);
+  F=[];let last=null;                              // frames grouped by time for the radar
+  for(const [t,id,cls,x,z,r] of R.tracks){
+    if(!last||last.t!==t){last={t,rows:[]};F.push(last)}
+    last.rows.push([id,cls,x,z,r]);
+  }
+  const by=new Map();                              // one lane per vehicle that mattered
+  for(const [t,id,cls,x,z,r] of R.tracks){if(!by.has(id))by.set(id,{id,cls,pts:[],peak:0});const l=by.get(id);l.pts.push([t,r]);l.peak=Math.max(l.peak,r)}
+  LANES=[...by.values()].filter(l=>l.peak>=25).sort((a,b)=>b.peak-a.peak).slice(0,14).sort((a,b)=>a.pts[0][0]-b.pts[0][0]);
+}
+function render(){
+  prepare();
+  const nd=EV.filter(e=>e.d).length,nc=EV.length-nd,score=Math.max(0,100-12*nd-5*nc);
+  show("res");const v=$("v");v.src=R.video;v.load();
+  const t0q=parseFloat(new URLSearchParams(location.search).get("t"));          // /?t=8#<id> opens at 8 s
+  if(!isNaN(t0q))v.addEventListener("loadedmetadata",()=>{v.currentTime=t0q;update()},{once:true});
+  $("sc").textContent=score;$("nd").textContent=nd;$("nc").textContent=nc;$("csv").href=`/events/${jid}.csv`;
+  updateSummary();renderVisibility();renderPedestrians();spokenWarnings.clear();lastVoiceTime=0;
+  $("next-warning").disabled=!EV.some(e=>e.collision_type==="PEDESTRIAN");
+  $("verdict").textContent=!EV.length?"No near-misses in this drive.":score>=80?"Mostly a safe drive, with a few tense moments.":score>=50?"Several risky moments.":"A risky drive.";
+  $("radarcap").textContent=R.camera==="rear"?"vehicles behind you":"vehicles ahead of you";
+  list();sizeAll();update();
+}
+function updateSummary(){
+  const pedestrian=EV.filter(e=>e.collision_type==="PEDESTRIAN");
+  const risks=EV.map(e=>e.peak_risk).filter(Number.isFinite);
+  const ttcs=EV.map(e=>e.min_ttc_s).filter(Number.isFinite);
+  const highest=risks.length?Math.max(...risks):null;
+  $("metric-events").textContent=EV.length;
+  $("metric-pedestrians").textContent=pedestrian.length;
+  $("metric-risk").textContent=highest==null?"—":highest.toFixed(1);
+  $("metric-risk").style.color=highest==null?"var(--mute)":rcol(highest);
+  $("metric-ttc").textContent=ttcs.length?Math.min(...ttcs).toFixed(2)+" s":"—";
+}
+function visibilityIntervals(times,frameInterval){
+  if(!Array.isArray(times))return [];
+  const sorted=[...new Set(times.filter(Number.isFinite))].sort((a,b)=>a-b);
+  if(!sorted.length)return [];
+  const maxGap=Number.isFinite(frameInterval)&&frameInterval>0?frameInterval*1.6:.1;
+  const intervals=[];let start=sorted[0],end=start;
+  sorted.slice(1).forEach(time=>{
+    if(time-end<=maxGap+.001)end=time;
+    else{intervals.push({start,end});start=end=time}
+  });
+  intervals.push({start,end});
+  return intervals;
+}
+function renderVisibilityTimes(id,times,frameInterval){
+  const box=$(id);box.innerHTML="";
+  const intervals=visibilityIntervals(times,frameInterval);
+  if(!intervals.length){
+    const empty=document.createElement("span");empty.className="visibility-none";
+    empty.textContent="No affected times detected";box.appendChild(empty);return
+  }
+  intervals.forEach(({start,end})=>{
+    const button=document.createElement("button");button.type="button";button.className="visibility-time";
+    const first=fmt(start),last=fmt(end);
+    button.textContent=first===last?first:first+" – "+last;
+    button.setAttribute("aria-label",`Jump to ${first}${first===last?"":" through "+last}`);
+    button.onclick=()=>seek(start,true);box.appendChild(button);
+  });
+}
+function renderVisibility(){
+  const data=R.visibility;
+  const status=$("visibility-status"),periods=$("visibility-periods"),unavailable=$("visibility-unavailable");
+  const usable=data&&data.analyzed_frames>0&&(data.status==="Good"||data.status==="Poor");
+  if(!usable){
+    status.textContent="Unavailable";status.className="vis-status";periods.classList.add("hide");
+    unavailable.classList.remove("hide");$("low-light-percent").textContent="—";$("blurry-percent").textContent="—";return
+  }
+  status.textContent=data.status;status.className="vis-status "+data.status.toLowerCase();
+  periods.classList.remove("hide");unavailable.classList.add("hide");
+  $("low-light-percent").textContent=Number.isFinite(data.low_light_percent)?data.low_light_percent.toFixed(1)+"%":"—";
+  $("blurry-percent").textContent=Number.isFinite(data.blurry_percent)?data.blurry_percent.toFixed(1)+"%":"—";
+  renderVisibilityTimes("low-light-times",data.low_light_times_s,data.frame_interval_s);
+  renderVisibilityTimes("blurry-times",data.blurry_times_s,data.frame_interval_s);
+}
+function htmlSafe(value){
+  return String(value==null?"—":value).replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+}
+function downloadReport(){
+  const nd=EV.filter(e=>e.d).length,nc=EV.length-nd,score=Math.max(0,100-12*nd-5*nc);
+  const pedestrian=EV.filter(e=>e.collision_type==="PEDESTRIAN");
+  const risks=EV.map(e=>e.peak_risk).filter(Number.isFinite),ttcs=EV.map(e=>e.min_ttc_s).filter(Number.isFinite);
+  const values=[
+    ["Total events",EV.length],
+    ["Pedestrian warnings",pedestrian.length],
+    ["Highest risk",risks.length?Math.max(...risks).toFixed(1)+" / 100":"—"],
+    ["Shortest time to collision",ttcs.length?Math.min(...ttcs).toFixed(2)+" s":"—"],
+    ["Trip safety score",score+" / 100 (simple estimate)"]
+  ];
+  const rows=EV.map(e=>{
+    const type=e.collision_type==="PEDESTRIAN"?"Pedestrian warning":e.d?"Dangerous vehicle event":"Vehicle event";
+    return `<tr><td>${htmlSafe(fmt(e.time_s))}</td><td>${htmlSafe(e.class)} #${htmlSafe(e.track_id)}</td><td>${htmlSafe(WHAT[e.collision_type]||e.collision_type)}</td><td>${htmlSafe(type)}</td><td>${htmlSafe(e.peak_risk)}</td><td>${htmlSafe(e.dist_at_peak_m==null?"—":e.dist_at_peak_m+" m")}</td><td>${htmlSafe(e.min_ttc_s==null?"—":e.min_ttc_s+" s")}</td></tr>`;
+  }).join("");
+  const content=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+    <title>Pedestrian Guard — Trip report</title><style>
+    body{font:15px/1.5 Arial,sans-serif;color:#19283b;max-width:1000px;margin:36px auto;padding:0 24px}
+    h1{margin-bottom:4px}p,.muted{color:#596b80}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:24px 0}
+    .tile{border:1px solid #dce4ee;border-radius:10px;padding:14px}.tile b{display:block;font-size:1.35rem;margin-top:8px}
+    table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px;border-bottom:1px solid #dce4ee}
+    th{font-size:11px;text-transform:uppercase;color:#596b80}.tools{margin:18px 0}
+    @media print{body{margin:0;max-width:none}.tools{display:none}tr{break-inside:avoid}}
+    @media(max-width:600px){body{padding:0 12px}.table{overflow-x:auto}}
+    </style></head><body><h1>Pedestrian Guard — Trip report</h1>
+    <p class="muted">Trip duration: ${htmlSafe(fmt(R.duration))} · Event values are from the analyzed video.</p>
+    <div class="tiles">${values.map(([label,value])=>`<div class="tile"><span>${htmlSafe(label)}</span><b>${htmlSafe(value)}</b></div>`).join("")}</div>
+    <p class="muted">Simple estimate: 100 − 12 per dangerous event − 5 per other event, floored at 0.</p>
+    <div class="tools"><button onclick="window.print()">Print report</button></div>
+    <h2>Events</h2><div class="table"><table><thead><tr><th>At</th><th>Object</th><th>Event</th><th>Type</th><th>Peak risk</th><th>Distance</th><th>Time to collision</th></tr></thead>
+    <tbody>${rows||'<tr><td colspan="7">No events were recorded for this trip.</td></tr>'}</tbody></table></div></body></html>`;
+  const url=URL.createObjectURL(new Blob([content],{type:"text/html;charset=utf-8"}));
+  const link=document.createElement("a");link.href=url;link.download="pedestrian-guard-report.html";document.body.appendChild(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$("report").onclick=downloadReport;
+function renderPedestrians(){
+  const events=EV.filter(e=>e.collision_type==="PEDESTRIAN");
+  $("ped-count").textContent=events.length+" warning"+(events.length===1?"":"s");
+  const box=$("ped-list");box.innerHTML="";
+  if(!events.length){const empty=document.createElement("p");empty.className="ped-empty";empty.textContent="No pedestrian conflicts";box.appendChild(empty);return}
+  const list=document.createElement("div");list.className="ped-list";
+  events.forEach(e=>{
+    const item=document.createElement("button");item.type="button";item.className="ped-item";
+    item.setAttribute("aria-label",`Pedestrian warning at ${fmt(e.time_s)}; jump to video`);
+    const time=document.createElement("span");time.className="ped-time";time.textContent=fmt(e.time_s);
+    const meta=document.createElement("span");meta.className="ped-meta";
+    meta.innerHTML=`<span>Distance <b>${e.dist_at_peak_m!=null?e.dist_at_peak_m+" m":"—"}</b></span><span>Time to reach <b>${e.min_ttc_s!=null?e.min_ttc_s+" s":"—"}</b></span>`;
+    item.append(time,meta);item.onclick=()=>seek(e.time_s,true);list.appendChild(item);
+  });
+  box.appendChild(list);
+}
+function list(){
+  const box=$("list");box.innerHTML="";
+  const matches=EV.filter(e=>filter==="all"||(filter==="pedestrian"?e.collision_type==="PEDESTRIAN":e.collision_type!=="PEDESTRIAN"));
+  if(!matches.length){
+    const messages={all:"No events were found in this trip.",pedestrian:"No pedestrian warnings were found.",vehicle:"No vehicle events were found."};
+    const row=document.createElement("tr"),cell=document.createElement("td");cell.colSpan=6;cell.textContent=messages[filter];cell.style.color="var(--mute)";row.appendChild(cell);box.appendChild(row);return
+  }
+  matches.forEach(e=>{
+    const pedestrian=e.collision_type==="PEDESTRIAN";
+    const tr=document.createElement("tr");tr.className="ev"+(pedestrian?" pedestrian":"");tr.dataset.t=e.time_s;
+    tr.innerHTML=`<td class="n">${fmt(e.time_s)}</td><td>${e.class[0].toUpperCase()+e.class.slice(1)} <span class="mono" style="color:var(--faint)">#${e.track_id}</span></td>
+      <td>${WHAT[e.collision_type]||e.collision_type}</td>
+      <td><span class="sev" style="color:${pedestrian||e.d?"var(--risk-red)":"var(--risk-amber)"}">${pedestrian?"Pedestrian warning":e.d?"Dangerous":"Vehicle event"}</span></td>
+      <td class="n">${e.dist_at_peak_m!=null?e.dist_at_peak_m+" m":"—"}</td><td class="n">${e.min_ttc_s!=null?e.min_ttc_s+" s":"—"}</td>`;
+    tr.onclick=()=>seek(e.time_s-1.5,true);box.appendChild(tr);
+  });
+}
+document.querySelectorAll(".filters button").forEach(button=>button.onclick=()=>{
+  document.querySelectorAll(".filters button").forEach(item=>{
+    const selected=item===button;item.classList.toggle("on",selected);item.setAttribute("aria-pressed",selected);
+  });
+  filter=button.dataset.f;list();update()
+});
+function seek(t,play){const v=$("v");v.currentTime=Math.max(0,Math.min(t,R.duration));if(play)v.play();update()}
+function playNextWarning(){
+  const warnings=EV.filter(e=>e.collision_type==="PEDESTRIAN");
+  if(!warnings.length)return;
+  const now=$("v").currentTime||0;
+  const next=warnings.find(e=>e.time_s>now+.2)||warnings[0];
+  spokenWarnings.delete(EV.indexOf(next));
+  seek(next.time_s,true);
+}
+$("next-warning").onclick=playNextWarning;
+$("voice-toggle").onclick=()=>{
+  voiceMuted=!voiceMuted;
+  const button=$("voice-toggle");button.textContent=voiceMuted?"Unmute voice":"Mute voice";button.setAttribute("aria-pressed",voiceMuted);
+  if(voiceMuted&&speechSupported)speechSynthesis.cancel();
+};
+if(!speechSupported){$("voice-toggle").disabled=true;$("voice-toggle").textContent="Voice unavailable";$("voice-toggle").title="Speech alerts are not supported by this browser"}
+
+/* ---------- lookups ---------- */
+function nearest(arr,t,get){
+  if(!arr.length)return -1;let lo=0,hi=arr.length-1;
+  while(lo<hi){const m=(lo+hi)>>1;get(arr[m])<t?lo=m+1:hi=m}
+  if(lo>0&&Math.abs(get(arr[lo-1])-t)<Math.abs(get(arr[lo])-t))lo--;return lo;
+}
+const sampleAt=t=>{const i=nearest(R.samples,t,s=>s[0]);return i>=0&&Math.abs(R.samples[i][0]-t)<1.2?R.samples[i]:null};
+
+/* ---------- readout + redraw ---------- */
+function update(){
+  if(!R)return;const v=$("v"),t=v.currentTime||0,s=sampleAt(t);
+  const r=s?s[1]:0;$("rt").textContent=fmt(t);$("rr").textContent=Math.round(r);
+  const st=$("rs");st.textContent=lvlName(r);st.style.color=rcol(r);$("rr").style.color=rcol(r);
+  let gap="—",ttc="—",txt="No vehicle is a threat";
+  if(s&&s[2]!=="SAFE"){gap=Math.round(s[5])+" m";ttc=s[6]!=null?s[6]+" s":"—";txt=(WHAT[s[3]]||"Nearby")+" · "+s[4]+" · "+s[7]+" tracked"}
+  else if(s)txt=s[7]+" vehicle"+(s[7]>1?"s":"")+" tracked, none a threat";
+  $("rg").textContent=gap;$("ri").textContent=ttc;$("rtxt").textContent=txt;
+  $("ped-banner").hidden=!EV.some(e=>e.collision_type==="PEDESTRIAN"&&Math.abs(e.time_s-t)<=1.5);
+  speakPedestrianWarning(t,v);
+  document.querySelectorAll("tr.ev").forEach(e=>e.classList.toggle("active",Math.abs(+e.dataset.t-t)<2));
+  drawTL(t);drawRadar(t);
+}
+function speakPedestrianWarning(t,v){
+  if(t<lastVoiceTime-.2)EV.forEach((e,index)=>{if(e.collision_type==="PEDESTRIAN"&&e.time_s>=t)spokenWarnings.delete(index)});
+  lastVoiceTime=t;
+  if(v.paused||voiceMuted||!speechSupported)return;
+  const index=EV.findIndex(e=>e.collision_type==="PEDESTRIAN"&&Math.abs(e.time_s-t)<=1.5);
+  if(index<0||spokenWarnings.has(index))return;
+  spokenWarnings.add(index);
+  speechSynthesis.cancel();
+  speechSynthesis.speak(new SpeechSynthesisUtterance("Pedestrian ahead, slow down"));
+}
+$("v").addEventListener("timeupdate",update);$("v").addEventListener("seeked",update);
+$("v").addEventListener("pause",()=>{if(speechSupported)speechSynthesis.cancel()});
+(function loop(){if(R&&!$("v").paused)update();requestAnimationFrame(loop)})();
+
+/* ---------- canvases ---------- */
+function fit(c,h){const d=devicePixelRatio||1,w=c.clientWidth;c.style.height=h+"px";c.width=w*d;c.height=h*d;const x=c.getContext("2d");x.setTransform(d,0,0,d,0,0);return[x,w,h]}
+const TL={PL:78,PR:16,RU:22,PK:70,LH:13,LG:4};
+let tlc,tlW,tlH,hoverX=null;
+function sizeAll(){
+  const h=TL.RU+TL.PK+12+LANES.length*(TL.LH+TL.LG)+12;
+  [tlc,tlW,tlH]=fit($("tl"),h);fit($("radar"),360);
+}
+addEventListener("resize",()=>{if(R){sizeAll();update()}});
+const TX=t=>TL.PL+(tlW-TL.PL-TL.PR)*t/R.duration,invTX=x=>(x-TL.PL)/(tlW-TL.PL-TL.PR)*R.duration;
+
+function drawTL(t){
+  if(!tlc)return;const c=tlc,W=tlW,H=tlH,D=R.duration;c.clearRect(0,0,W,H);
+  c.font="10px Cascadia Mono,Consolas,monospace";c.textBaseline="middle";
+  const cs=getComputedStyle(document.documentElement);
+  const text=cs.getPropertyValue("--faint").trim(),rule=cs.getPropertyValue("--rule").trim(),grid=cs.getPropertyValue("--canvas-grid").trim();
+  // ruler
+  const step=D>240?60:D>120?30:D>40?10:D>15?5:1;c.fillStyle=text;c.textAlign="center";c.strokeStyle=rule;c.lineWidth=1;
+  for(let s=0;s<=D;s+=step){const x=Math.round(TX(s))+.5;c.beginPath();c.moveTo(x,TL.RU-4);c.lineTo(x,H-6);c.stroke();c.fillText(fmt(s).replace(/\.0$/,""),x,8)}
+  // peak-risk band
+  const top=TL.RU,base=TL.RU+TL.PK,Y=r=>base-(TL.PK-4)*r/100;
+  c.textAlign="right";c.fillStyle=text;[[75,"75"],[50,"50"]].forEach(([r,l])=>{c.setLineDash([2,4]);c.strokeStyle=grid;
+    c.beginPath();c.moveTo(TL.PL,Y(r)+.5);c.lineTo(W-TL.PR,Y(r)+.5);c.stroke();c.setLineDash([]);c.fillText(l,TL.PL-8,Y(r))});
+  c.fillText("PEAK",TL.PL-8,base-8);
+  const S=R.samples;
+  if(S.length){
+    c.beginPath();c.moveTo(TX(S[0][0]),base);S.forEach(s=>c.lineTo(TX(s[0]),Y(s[1])));c.lineTo(TX(S[S.length-1][0]),base);c.closePath();
+    c.fillStyle=cs.getPropertyValue("--canvas-wash").trim();c.fill();
+    for(let i=1;i<S.length;i++){c.beginPath();c.moveTo(TX(S[i-1][0]),Y(S[i-1][1]));c.lineTo(TX(S[i][0]),Y(S[i][1]));
+      c.strokeStyle=rcol(S[i][1]);c.lineWidth=1.6;c.stroke()}
+  }
+  c.strokeStyle=rule;c.lineWidth=1;c.beginPath();c.moveTo(TL.PL,base+.5);c.lineTo(W-TL.PR,base+.5);c.stroke();
+  // lanes
+  LANES.forEach((l,i)=>{
+    const y=base+12+i*(TL.LH+TL.LG);c.fillStyle=cs.getPropertyValue("--mute").trim();c.textAlign="right";
+    c.fillText("#"+l.id+" "+l.cls.slice(0,5),TL.PL-8,y+TL.LH/2);
+    c.fillStyle=cs.getPropertyValue("--canvas-lane").trim();c.fillRect(TL.PL,y,W-TL.PL-TL.PR,TL.LH);
+    for(let k=0;k<l.pts.length;k++){const [pt,pr]=l.pts[k],nx=k+1<l.pts.length?l.pts[k+1][0]:pt+.1;
+      c.globalAlpha=.3+.7*Math.min(pr,100)/100;c.fillStyle=rcol(pr);
+      c.fillRect(TX(pt),y,Math.max(1.2,TX(Math.min(nx,pt+.4))-TX(pt)),TL.LH)}
+    c.globalAlpha=1;
+  });
+  // events on ruler
+  EV.forEach(e=>{const x=TX(e.time_s);c.fillStyle=e.collision_type==="PEDESTRIAN"||e.d?"#c62828":"#a66300";c.beginPath();c.moveTo(x-4,TL.RU+1);c.lineTo(x+4,TL.RU+1);c.lineTo(x,TL.RU+8);c.closePath();c.fill()});
+  if(hoverX!==null){c.strokeStyle="rgba(24,34,48,.3)";c.beginPath();c.moveTo(hoverX+.5,TL.RU);c.lineTo(hoverX+.5,H-6);c.stroke()}
+  const x=TX(t);c.strokeStyle=cs.getPropertyValue("--signal").trim();c.lineWidth=1.5;c.beginPath();c.moveTo(x,TL.RU-2);c.lineTo(x,H-6);c.stroke();
+}
+function drawRadar(t){
+  const cv=$("radar"),W=cv.clientWidth,H=360,c=cv.getContext("2d");c.clearRect(0,0,W,H);
+  const cs=getComputedStyle(document.documentElement);
+  const rear=R.camera==="rear",RANGE=36,mpp=(H-46)/RANGE,cx=W/2,egoY=H-26;
+  const px=(x,z)=>[cx+x*mpp*(rear?-1:1),egoY-z*mpp];
+  c.font="10px Cascadia Mono,Consolas,monospace";c.textBaseline="middle";
+  // range rings
+  c.strokeStyle=cs.getPropertyValue("--rule").trim();c.fillStyle=cs.getPropertyValue("--faint").trim();c.lineWidth=1;c.textAlign="left";
+  [10,20,30].forEach(m=>{c.beginPath();c.arc(cx,egoY,m*mpp,Math.PI*1.12,Math.PI*1.88);c.stroke();c.fillText(m+" m",cx+6,egoY-m*mpp+10)});
+  // corridor the ego car will occupy
+  c.strokeStyle=cs.getPropertyValue("--canvas-corridor").trim();c.setLineDash([3,4]);const a=px(-1.3,0),b=px(1.3,RANGE);c.strokeRect(Math.min(a[0],b[0]),b[1],Math.abs(b[0]-a[0]),a[1]-b[1]);c.setLineDash([]);
+  [-1.75,1.75,5.25,-5.25].forEach(x=>{c.strokeStyle=cs.getPropertyValue("--canvas-grid").trim();c.beginPath();c.moveTo(...px(x,0));c.lineTo(...px(x,RANGE));c.stroke()});
+  // ego
+  const e=px(0,0);c.fillStyle=cs.getPropertyValue("--text").trim();c.beginPath();c.moveTo(e[0],e[1]-9);c.lineTo(e[0]+7,e[1]+8);c.lineTo(e[0]-7,e[1]+8);c.closePath();c.fill();
+  c.fillStyle=cs.getPropertyValue("--faint").trim();c.textAlign="center";c.fillText("YOU",e[0],e[1]+19);
+  // vehicles, with 1.5 s trails
+  const i=nearest(F,t,f=>f.t);if(i<0||Math.abs(F[i].t-t)>.4){c.fillStyle=cs.getPropertyValue("--faint").trim();c.textAlign="center";c.fillText("no vehicles tracked at this moment",cx,H/2);return}
+  const trail=new Map();for(let k=i;k>=0&&F[i].t-F[k].t<=1.5;k--)for(const [id,cls,x,z,r] of F[k].rows){if(!trail.has(id))trail.set(id,[]);trail.get(id).push([x,z,r])}
+  trail.forEach(p=>{if(p.length<2)return;c.beginPath();p.forEach(([x,z],k)=>k?c.lineTo(...px(x,z)):c.moveTo(...px(x,z)));c.strokeStyle=cs.getPropertyValue("--canvas-trail").trim();c.lineWidth=1;c.stroke()});
+  for(const [id,cls,x,z,r] of F[i].rows){
+    if(z>RANGE+4||z<-2||Math.abs(x)>9)continue;
+    const [w,l]=SIZE[cls]||SIZE.car,p=px(x,z),pw=Math.max(5,w*mpp),pl=Math.max(7,l*mpp);
+    c.fillStyle=rcol(r);c.globalAlpha=r>=25?1:.55;c.fillRect(p[0]-pw/2,p[1]-pl/2,pw,pl);c.globalAlpha=1;
+    if(r>=50){c.strokeStyle=rcol(r);c.lineWidth=1;c.strokeRect(p[0]-pw/2-3,p[1]-pl/2-3,pw+6,pl+6);
+      c.fillStyle=cs.getPropertyValue("--text").trim();c.textAlign="left";c.fillText(Math.round(z)+" m",p[0]+pw/2+8,p[1])}
+  }
+}
+
+/* ---------- timeline interaction ---------- */
+let drag=false;const tip=$("tip"),tlcv=$("tl");
+const tx=e=>Math.max(TL.PL,Math.min(e.clientX-tlcv.getBoundingClientRect().left,tlW-TL.PR));
+tlcv.addEventListener("pointerdown",e=>{drag=true;tlcv.setPointerCapture(e.pointerId);seek(invTX(tx(e)))});
+tlcv.addEventListener("pointerup",()=>drag=false);
+tlcv.addEventListener("pointermove",e=>{
+  hoverX=tx(e);if(drag)seek(invTX(hoverX));
+  const t=invTX(hoverX),s=sampleAt(t),y=e.clientY-tlcv.getBoundingClientRect().top;
+  const li=Math.floor((y-(TL.RU+TL.PK+12))/(TL.LH+TL.LG));let txt=fmt(t)+(s?"  peak "+Math.round(s[1]):"");
+  if(li>=0&&li<LANES.length){const l=LANES[li],k=nearest(l.pts,t,p=>p[0]);if(k>=0&&Math.abs(l.pts[k][0]-t)<.6)txt+="  ·  #"+l.id+" "+l.cls+" "+Math.round(l.pts[k][1])}
+  tip.style.display="block";tip.style.left=e.clientX+12+"px";tip.style.top=e.clientY-32+"px";tip.textContent=txt;drawTL($("v").currentTime||0)});
+tlcv.addEventListener("pointerleave",()=>{hoverX=null;tip.style.display="none";if(R)drawTL($("v").currentTime||0)});
+
+/* ---------- link + keyboard ---------- */
+function fromHash(){if(location.hash.length>1){jid=location.hash.slice(1);show("prog");t0=Date.now();poll()}}
+fromHash();addEventListener("hashchange",fromHash);
+addEventListener("keydown",e=>{
+  if(!R||$("res").classList.contains("hide"))return;const v=$("v");
+  if(e.code==="Space"){e.preventDefault();v.paused?v.play():v.pause()}
+  else if(e.key==="ArrowRight")seek(v.currentTime+5);else if(e.key==="ArrowLeft")seek(v.currentTime-5);
+  else if(e.key==="n"||e.key==="N"){const n=EV.find(x=>x.time_s-1.5>v.currentTime+.2);if(n)seek(n.time_s-1.5,true)}
+  else if(e.key==="p"||e.key==="P"){const p=[...EV].reverse().find(x=>x.time_s-1.5<v.currentTime-.2);if(p)seek(p.time_s-1.5,true)}
+});
+</script>
+</body>
+</html>
