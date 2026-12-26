@@ -124,5 +124,8 @@ def events_csv(jid):
 
 if __name__ == "__main__":
     os.makedirs(JOBS_DIR, exist_ok=True)
-    print("Near-Miss Detector -> http://localhost:5000")
-    app.run(host="127.0.0.1", port=5000, threaded=True)
+    # Hosts such as Railway set PORT and need the app reachable from outside; locally stay on localhost.
+    port = int(os.environ.get("PORT", 5000))
+    host = "0.0.0.0" if "PORT" in os.environ else "127.0.0.1"
+    print(f"Near-Miss Detector -> http://localhost:{port}")
+    app.run(host=host, port=port, threaded=True)
