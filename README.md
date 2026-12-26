@@ -133,6 +133,3 @@ config.py        all settings
 
 I included a synthetic demo video, but no real dash-cam footage. Some clips I used while developing and checking the project were re-uploads from video sites; I do not own or redistribute them. Please use your own footage or a dataset with a suitable licence.
 
-## Licence
-
-I released my code under the [MIT Licence](LICENSE). That licence covers the code in this repository only. The YOLOv8 weights and the third-party `ultralytics` package have their own licence (AGPL-3.0); check their terms before using them in a product.
